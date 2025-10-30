@@ -1,0 +1,828 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ========================================
+// USER MANAGEMENT MODELS
+// ========================================
+
+model User {
+  id                String   @id @default(cuid())
+  email             String   @unique
+  phone             String?  @unique
+  password          String
+  firstName         String
+  lastName          String
+  userType          UserType
+  isVerified        Boolean  @default(false)
+  isActive          Boolean  @default(true)
+  profileCompleted  Boolean  @default(false)
+  
+  // Profile Information
+  avatar            String?
+  bio               String?
+  location          String?
+  timezone          String?
+  languages         String[] // Array of language codes
+  
+  // Verification
+  emailVerifiedAt   DateTime?
+  phoneVerifiedAt   DateTime?
+  kycVerified       Boolean  @default(false)
+  kycDocuments      KycDocument[]
+  
+  // Social Login
+  socialLogins      SocialLogin[]
+  
+  // Two-Factor Authentication
+  twoFactorEnabled  Boolean  @default(false)
+  twoFactorSecret   String?
+  
+  // Timestamps
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  lastLoginAt       DateTime?
+  
+  // Relations
+  freelancerProfile FreelancerProfile?
+  clientProfile     ClientProfile?
+  adminProfile      AdminProfile?
+  
+  // Projects
+  postedProjects    Project[]        @relation("ProjectClient")
+  proposals         Proposal[]
+  contracts         Contract[]
+  
+  // Communication
+  sentMessages      Message[]        @relation("MessageSender")
+  receivedMessages  Message[]        @relation("MessageReceiver")
+  
+  // Reviews
+  givenReviews      Review[]         @relation("ReviewGiver")
+  receivedReviews   Review[]         @relation("ReviewReceiver")
+  
+  // Payments
+  sentPayments      Payment[]        @relation("PaymentSender")
+  receivedPayments  Payment[]        @relation("PaymentReceiver")
+  
+  // Notifications
+  notifications     Notification[]
+  
+  // Portfolio
+  portfolioItems    PortfolioItem[]
+  
+  @@map("users")
+}
+
+enum UserType {
+  FREELANCER
+  CLIENT
+  ADMIN
+}
+
+model FreelancerProfile {
+  id                    String   @id @default(cuid())
+  userId                String   @unique
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Professional Information
+  headline              String?
+  hourlyRate            Decimal? @db.Decimal(10, 2)
+  projectRate           Decimal? @db.Decimal(10, 2)
+  experienceLevel       ExperienceLevel
+  yearsOfExperience    Int?
+  
+  // Skills
+  skills                Skill[]
+  skillAssessments     SkillAssessment[]
+  
+  // Availability
+  isAvailable           Boolean  @default(true)
+  availabilityStatus    AvailabilityStatus @default(ACTIVE)
+  workingHours         WorkingHours[]
+  
+  // Portfolio & Work
+  portfolioItems        PortfolioItem[]
+  workExperience       WorkExperience[]
+  education            Education[]
+  certifications       Certification[]
+  
+  // Performance Metrics
+  successRate           Decimal? @db.Decimal(5, 2)
+  totalEarnings        Decimal? @db.Decimal(12, 2)
+  completedProjects     Int      @default(0)
+  averageRating         Decimal? @db.Decimal(3, 2)
+  
+  // Verification
+  identityVerified      Boolean  @default(false)
+  paymentVerified       Boolean  @default(false)
+  skillVerified         Boolean  @default(false)
+  
+  // Timestamps
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  
+  @@map("freelancer_profiles")
+}
+
+model ClientProfile {
+  id                    String   @id @default(cuid())
+  userId                String   @unique
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Company Information
+  companyName           String?
+  companySize           CompanySize?
+  industry             String?
+  website              String?
+  
+  // Hiring Preferences
+  preferredProjectTypes String[]
+  budgetRange          BudgetRange?
+  locationPreference   LocationPreference @default(REMOTE)
+  
+  // Verification
+  companyVerified       Boolean  @default(false)
+  paymentVerified       Boolean  @default(false)
+  
+  // Hiring Statistics
+  totalSpent           Decimal? @db.Decimal(12, 2)
+  projectsPosted        Int      @default(0)
+  projectsCompleted     Int      @default(0)
+  averageProjectValue   Decimal? @db.Decimal(10, 2)
+  
+  // Timestamps
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  
+  @@map("client_profiles")
+}
+
+model AdminProfile {
+  id                    String   @id @default(cuid())
+  userId                String   @unique
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Admin Information
+  adminLevel            AdminLevel
+  department            String?
+  permissions           String[] // Array of permission codes
+  
+  // Timestamps
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  
+  @@map("admin_profiles")
+}
+
+// ========================================
+// PROJECT MANAGEMENT MODELS
+// ========================================
+
+model Project {
+  id                    String   @id @default(cuid())
+  title                 String
+  description          String
+  clientId              String
+  client                User     @relation("ProjectClient", fields: [clientId], references: [id], onDelete: Cascade)
+  
+  // Project Details
+  projectType           ProjectType
+  budget                Decimal? @db.Decimal(12, 2)
+  budgetType            BudgetType
+  timeline              Int? // Days
+  deadline              DateTime?
+  
+  // Requirements
+  requiredSkills        Skill[]
+  experienceLevel      ExperienceLevel
+  locationPreference   LocationPreference
+  
+  // Status & Visibility
+  status                ProjectStatus @default(OPEN)
+  visibility            ProjectVisibility @default(PUBLIC)
+  isFeatured            Boolean  @default(false)
+  
+  // Attachments
+  attachments           ProjectAttachment[]
+  
+  // Proposals & Contracts
+  proposals             Proposal[]
+  contracts             Contract[]
+  
+  // Timestamps
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  publishedAt           DateTime?
+  
+  @@map("projects")
+}
+
+model Proposal {
+  id                    String   @id @default(cuid())
+  projectId             String
+  project               Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  freelancerId          String
+  freelancer            User     @relation(fields: [freelancerId], references: [id], onDelete: Cascade)
+  
+  // Proposal Details
+  coverLetter           String
+  proposedBudget        Decimal  @db.Decimal(12, 2)
+  timeline              Int      // Days
+  milestones            Milestone[]
+  
+  // Portfolio Integration
+  portfolioItems        PortfolioItem[]
+  
+  // Status
+  status                ProposalStatus @default(PENDING)
+  isShortlisted         Boolean  @default(false)
+  
+  // Analytics
+  viewCount             Int      @default(0)
+  clientResponseTime    Int?     // Minutes
+  
+  // Timestamps
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  submittedAt           DateTime?
+  
+  @@map("proposals")
+}
+
+model Contract {
+  id                    String   @id @default(cuid())
+  projectId             String
+  project               Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  clientId              String
+  client                User     @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  freelancerId          String
+  freelancer            User     @relation(fields: [freelancerId], references: [id], onDelete: Cascade)
+  
+  // Contract Details
+  contractType          ContractType
+  totalAmount           Decimal  @db.Decimal(12, 2)
+  milestones            Milestone[]
+  
+  // Status & Progress
+  status                ContractStatus @default(ACTIVE)
+  progress              Decimal  @db.Decimal(5, 2) @default(0)
+  
+  // Timestamps
+  startDate             DateTime
+  endDate               DateTime?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  
+  @@map("contracts")
+}
+
+model Milestone {
+  id                    String   @id @default(cuid())
+  title                 String
+  description          String
+  amount                Decimal  @db.Decimal(12, 2)
+  dueDate               DateTime
+  
+  // Relations
+  proposalId            String?
+  proposal              Proposal? @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+  contractId            String?
+  contract              Contract? @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  
+  // Status
+  status                MilestoneStatus @default(PENDING)
+  completedAt           DateTime?
+  
+  // Timestamps
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  
+  @@map("milestones")
+}
+
+// ========================================
+// SKILLS & PORTFOLIO MODELS
+// ========================================
+
+model Skill {
+  id                    String   @id @default(cuid())
+  name                  String   @unique
+  category              SkillCategory
+  description           String?
+  
+  // Relations
+  freelancers           FreelancerProfile[]
+  projects              Project[]
+  
+  // Timestamps
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  
+  @@map("skills")
+}
+
+model SkillAssessment {
+  id                    String   @id @default(cuid())
+  freelancerId          String
+  freelancer            FreelancerProfile @relation(fields: [freelancerId], references: [id], onDelete: Cascade)
+  skillId               String
+  skill                 Skill    @relation(fields: [skillId], references: [id], onDelete: Cascade)
+  
+  // Assessment Details
+  score                 Int      // 0-100
+  level                 SkillLevel
+  verifiedBy            String?  // Admin ID
+  verifiedAt            DateTime?
+  
+  // Timestamps
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  
+  @@map("skill_assessments")
+}
+
+model PortfolioItem {
+  id                    String   @id @default(cuid())
+  freelancerId          String
+  freelancer            FreelancerProfile @relation(fields: [freelancerId], references: [id], onDelete: Cascade)
+  
+  // Item Details
+  title                 String
+  description           String
+  category              PortfolioCategory
+  mediaUrls             String[] // Array of media URLs
+  projectUrl            String?
+  
+  // Metadata
+  technologies          String[]
+  clientName            String?
+  projectDuration       String?
+  
+  // Analytics
+  viewCount             Int      @default(0)
+  likeCount             Int      @default(0)
+  
+  // Relations
+  proposals             Proposal[]
+  
+  // Timestamps
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  
+  @@map("portfolio_items")
+}
+
+// ========================================
+// COMMUNICATION MODELS
+// ========================================
+
+model Message {
+  id                    String   @id @default(cuid())
+  senderId              String
+  sender                User     @relation("MessageSender", fields: [senderId], references: [id], onDelete: Cascade)
+  receiverId            String
+  receiver              User     @relation("MessageReceiver", fields: [receiverId], references: [id], onDelete: Cascade)
+  
+  // Message Content
+  content               String
+  messageType           MessageType @default(TEXT)
+  attachments           String[] // Array of file URLs
+  
+  // Status
+  isRead                Boolean  @default(false)
+  readAt                DateTime?
+  
+  // Timestamps
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  
+  @@map("messages")
+}
+
+model Notification {
+  id                    String   @id @default(cuid())
+  userId                String
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Notification Details
+  title                 String
+  message               String
+  type                  NotificationType
+  isRead                Boolean  @default(false)
+  
+  // Metadata
+  data                  Json?    // Additional data
+  actionUrl             String?
+  
+  // Timestamps
+  createdAt             DateTime @default(now())
+  readAt                DateTime?
+  
+  @@map("notifications")
+}
+
+// ========================================
+// PAYMENT & FINANCIAL MODELS
+// ========================================
+
+model Payment {
+  id                    String   @id @default(cuid())
+  senderId              String
+  sender                User     @relation("PaymentSender", fields: [senderId], references: [id], onDelete: Cascade)
+  receiverId            String
+  receiver              User     @relation("PaymentReceiver", fields: [receiverId], references: [id], onDelete: Cascade)
+  
+  // Payment Details
+  amount                Decimal  @db.Decimal(12, 2)
+  currency              String   @default("USD")
+  paymentMethod         PaymentMethod
+  paymentGateway        PaymentGateway
+  
+  // Status
+  status                PaymentStatus @default(PENDING)
+  gatewayTransactionId  String?
+  
+  // Escrow
+  isEscrow              Boolean  @default(true)
+  escrowReleasedAt      DateTime?
+  
+  // Timestamps
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  completedAt           DateTime?
+  
+  @@map("payments")
+}
+
+// ========================================
+// REVIEW & RATING MODELS
+// ========================================
+
+model Review {
+  id                    String   @id @default(cuid())
+  giverId               String
+  giver                 User     @relation("ReviewGiver", fields: [giverId], references: [id], onDelete: Cascade)
+  receiverId            String
+  receiver              User     @relation("ReviewReceiver", fields: [receiverId], references: [id], onDelete: Cascade)
+  
+  // Review Details
+  rating                Int      // 1-5
+  comment               String?
+  
+  // Category Ratings
+  communicationRating   Int?     // 1-5
+  qualityRating         Int?     // 1-5
+  timelinessRating      Int?     // 1-5
+  professionalismRating Int?     // 1-5
+  valueForMoneyRating   Int?     // 1-5
+  
+  // Verification
+  isVerified            Boolean  @default(false)
+  verifiedAt            DateTime?
+  
+  // Timestamps
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  
+  @@map("reviews")
+}
+
+// ========================================
+// SUPPORTING MODELS
+// ========================================
+
+model KycDocument {
+  id                    String   @id @default(cuid())
+  userId                String
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Document Details
+  documentType          KycDocumentType
+  documentNumber        String
+  documentUrl           String
+  verificationStatus    VerificationStatus @default(PENDING)
+  
+  // Timestamps
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  verifiedAt            DateTime?
+  
+  @@map("kyc_documents")
+}
+
+model SocialLogin {
+  id                    String   @id @default(cuid())
+  userId                String
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Social Login Details
+  provider              SocialProvider
+  providerUserId        String
+  accessToken           String?
+  refreshToken          String?
+  
+  // Timestamps
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  
+  @@map("social_logins")
+}
+
+model WorkingHours {
+  id                    String   @id @default(cuid())
+  freelancerId          String
+  freelancer            FreelancerProfile @relation(fields: [freelancerId], references: [id], onDelete: Cascade)
+  
+  // Working Hours Details
+  dayOfWeek             Int      // 0-6 (Sunday-Saturday)
+  startTime             String   // HH:MM format
+  endTime               String   // HH:MM format
+  isAvailable           Boolean  @default(true)
+  
+  // Timestamps
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  
+  @@map("working_hours")
+}
+
+model WorkExperience {
+  id                    String   @id @default(cuid())
+  freelancerId          String
+  freelancer            FreelancerProfile @relation(fields: [freelancerId], references: [id], onDelete: Cascade)
+  
+  // Experience Details
+  companyName           String
+  position              String
+  description           String?
+  startDate             DateTime
+  endDate               DateTime?
+  isCurrent             Boolean  @default(false)
+  
+  // Timestamps
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  
+  @@map("work_experience")
+}
+
+model Education {
+  id                    String   @id @default(cuid())
+  freelancerId          String
+  freelancer            FreelancerProfile @relation(fields: [freelancerId], references: [id], onDelete: Cascade)
+  
+  // Education Details
+  institution           String
+  degree                String
+  fieldOfStudy          String
+  startDate             DateTime
+  endDate               DateTime?
+  gpa                   Decimal? @db.Decimal(3, 2)
+  
+  // Timestamps
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  
+  @@map("education")
+}
+
+model Certification {
+  id                    String   @id @default(cuid())
+  freelancerId          String
+  freelancer            FreelancerProfile @relation(fields: [freelancerId], references: [id], onDelete: Cascade)
+  
+  // Certification Details
+  name                  String
+  issuingOrganization   String
+  issueDate             DateTime
+  expiryDate            DateTime?
+  credentialUrl         String?
+  
+  // Timestamps
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  
+  @@map("certifications")
+}
+
+model ProjectAttachment {
+  id                    String   @id @default(cuid())
+  projectId             String
+  project               Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  
+  // Attachment Details
+  fileName              String
+  fileUrl               String
+  fileSize              Int
+  fileType              String
+  
+  // Timestamps
+  createdAt             DateTime @default(now())
+  
+  @@map("project_attachments")
+}
+
+// ========================================
+// ENUMS
+// ========================================
+
+enum ExperienceLevel {
+  BEGINNER
+  INTERMEDIATE
+  EXPERT
+}
+
+enum AvailabilityStatus {
+  ACTIVE
+  BUSY
+  AWAY
+  INACTIVE
+}
+
+enum CompanySize {
+  SOLO
+  SMALL_2_10
+  MEDIUM_11_50
+  LARGE_51_200
+  ENTERPRISE_200_PLUS
+}
+
+enum BudgetRange {
+  UNDER_1000
+  ONEK_TO_5K
+  FIVEK_TO_10K
+  TENK_TO_25K
+  TWENTYFIVEK_TO_50K
+  OVER_50K
+}
+
+enum LocationPreference {
+  REMOTE
+  LOCAL
+  HYBRID
+}
+
+enum AdminLevel {
+  SUPER_ADMIN
+  ADMIN
+  MODERATOR
+  SUPPORT
+}
+
+enum ProjectType {
+  FIXED_PRICE
+  HOURLY
+  MILESTONE
+  CONTEST
+}
+
+enum BudgetType {
+  FIXED
+  HOURLY
+  NEGOTIABLE
+}
+
+enum ProjectStatus {
+  OPEN
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  ON_HOLD
+}
+
+enum ProjectVisibility {
+  PUBLIC
+  PRIVATE
+  INVITED_ONLY
+}
+
+enum ProposalStatus {
+  PENDING
+  SHORTLISTED
+  ACCEPTED
+  REJECTED
+  WITHDRAWN
+}
+
+enum ContractType {
+  FIXED_PRICE
+  HOURLY
+  MILESTONE
+}
+
+enum ContractStatus {
+  ACTIVE
+  COMPLETED
+  CANCELLED
+  ON_HOLD
+}
+
+enum MilestoneStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum SkillCategory {
+  WEB_DEVELOPMENT
+  MOBILE_DEVELOPMENT
+  GRAPHIC_DESIGN
+  ARCHITECTURE
+  VIDEO_EDITING
+  DIGITAL_MARKETING
+  WRITING
+  TRANSLATION
+  OTHER
+}
+
+enum SkillLevel {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+  EXPERT
+}
+
+enum PortfolioCategory {
+  WEB_DEVELOPMENT
+  MOBILE_APP
+  GRAPHIC_DESIGN
+  ARCHITECTURE
+  VIDEO_EDITING
+  LOGO_DESIGN
+  BRANDING
+  ILLUSTRATION
+  OTHER
+}
+
+enum MessageType {
+  TEXT
+  IMAGE
+  FILE
+  VOICE
+  VIDEO
+}
+
+enum NotificationType {
+  PROJECT_INVITE
+  PROPOSAL_UPDATE
+  MESSAGE
+  PAYMENT
+  SYSTEM
+}
+
+enum PaymentMethod {
+  CREDIT_CARD
+  DEBIT_CARD
+  UPI
+  NET_BANKING
+  WALLET
+  BANK_TRANSFER
+}
+
+enum PaymentGateway {
+  RAZORPAY
+  STRIPE
+  PAYPAL
+}
+
+enum PaymentStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  CANCELLED
+  REFUNDED
+}
+
+enum VerificationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum KycDocumentType {
+  AADHAR_CARD
+  PAN_CARD
+  PASSPORT
+  DRIVING_LICENSE
+  VOTER_ID
+  OTHER
+}
+
+enum SocialProvider {
+  GOOGLE
+  LINKEDIN
+  GITHUB
+  FACEBOOK
+}
+
